@@ -1,0 +1,259 @@
+/* Pin & Sort */
+
+/* ---------- markers (📌 top pin, ⤓ bottom pin, ● new item) ----------
+ * Look comes from CSS variables the plugin sets on <body> (--ps-{top|bottom|new}-*);
+ * position comes from body classes ps-{key}-pos-{before|after|end}. */
+.nav-files-container .tree-item-self.ps-pinned {
+  --mk-content: var(--ps-top-content, "📌");
+  --mk-mask: var(--ps-top-mask, none);
+  --mk-bg: var(--ps-top-bg, transparent);
+  --mk-w: var(--ps-top-w, auto);
+  --mk-color: var(--ps-top-color, var(--text-muted));
+  --mk-size: var(--ps-top-size, 0.65em);
+  --mk-opacity: var(--ps-top-opacity, 0.55);
+}
+.nav-files-container .tree-item-self.ps-pinned-bottom {
+  --mk-content: var(--ps-bottom-content, "⤓");
+  --mk-mask: var(--ps-bottom-mask, none);
+  --mk-bg: var(--ps-bottom-bg, transparent);
+  --mk-w: var(--ps-bottom-w, auto);
+  --mk-color: var(--ps-bottom-color, var(--text-muted));
+  --mk-size: var(--ps-bottom-size, 0.9em);
+  --mk-opacity: var(--ps-bottom-opacity, 0.55);
+}
+.nav-files-container .tree-item-self.ps-new {
+  --mk-content: var(--ps-new-content, "●");
+  --mk-mask: var(--ps-new-mask, none);
+  --mk-bg: var(--ps-new-bg, transparent);
+  --mk-w: var(--ps-new-w, auto);
+  --mk-color: var(--ps-new-color, var(--interactive-accent));
+  --mk-size: var(--ps-new-size, 0.55em);
+  --mk-opacity: var(--ps-new-opacity, 1);
+}
+
+/* which pseudo-element carries the marker */
+body.ps-top-pos-before .nav-files-container .tree-item-self.ps-pinned > .tree-item-inner::before,
+body.ps-top-pos-after .nav-files-container .tree-item-self.ps-pinned > .tree-item-inner::after,
+body.ps-top-pos-end .nav-files-container .tree-item-self.ps-pinned:not([data-ps-label])::after,
+body.ps-bottom-pos-before .nav-files-container .tree-item-self.ps-pinned-bottom > .tree-item-inner::before,
+body.ps-bottom-pos-after .nav-files-container .tree-item-self.ps-pinned-bottom > .tree-item-inner::after,
+body.ps-bottom-pos-end .nav-files-container .tree-item-self.ps-pinned-bottom:not([data-ps-label])::after,
+body.ps-new-pos-before .nav-files-container .tree-item-self.ps-new > .tree-item-inner::before,
+body.ps-new-pos-after .nav-files-container .tree-item-self.ps-new > .tree-item-inner::after,
+body.ps-new-pos-end .nav-files-container .tree-item-self.ps-new:not([data-ps-label])::after {
+  content: var(--mk-content);
+  display: inline-block;
+  flex-shrink: 0;
+  font-size: var(--mk-size);
+  line-height: 1;
+  color: var(--mk-color);
+  opacity: var(--mk-opacity);
+  width: var(--mk-w);
+  height: var(--mk-w);
+  background-color: var(--mk-bg);
+  -webkit-mask-image: var(--mk-mask);
+  mask-image: var(--mk-mask);
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  vertical-align: middle;
+}
+body.ps-top-pos-before .nav-files-container .tree-item-self.ps-pinned > .tree-item-inner::before,
+body.ps-bottom-pos-before .nav-files-container .tree-item-self.ps-pinned-bottom > .tree-item-inner::before,
+body.ps-new-pos-before .nav-files-container .tree-item-self.ps-new > .tree-item-inner::before {
+  margin-right: 0.45em;
+}
+body.ps-top-pos-after .nav-files-container .tree-item-self.ps-pinned > .tree-item-inner::after,
+body.ps-bottom-pos-after .nav-files-container .tree-item-self.ps-pinned-bottom > .tree-item-inner::after,
+body.ps-new-pos-after .nav-files-container .tree-item-self.ps-new > .tree-item-inner::after {
+  margin-left: 0.4em;
+}
+body.ps-top-pos-end .nav-files-container .tree-item-self.ps-pinned:not([data-ps-label])::after,
+body.ps-bottom-pos-end .nav-files-container .tree-item-self.ps-pinned-bottom:not([data-ps-label])::after,
+body.ps-new-pos-end .nav-files-container .tree-item-self.ps-new:not([data-ps-label])::after {
+  margin-left: auto;
+  margin-right: 2px;
+  align-self: center;
+}
+
+/* settings: preview + icon picker */
+.ps-preview {
+  margin: 8px 0 16px;
+  padding: 8px 10px 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+  max-width: 360px;
+}
+.ps-preview-title {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+.ps-preview-list.nav-files-container {
+  padding: 0;
+  overflow: visible;
+  flex-grow: 0;
+}
+.ps-preview-list .tree-item-self {
+  display: flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: var(--radius-s);
+  font-size: var(--nav-item-size, var(--font-ui-small));
+  color: var(--nav-item-color, var(--text-muted));
+  cursor: default;
+}
+.ps-marker-section {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  margin: 8px 0;
+}
+.ps-marker-summary {
+  cursor: pointer;
+  padding: 10px 12px;
+  font-weight: var(--font-semibold, 600);
+  user-select: none;
+}
+.ps-marker-section[open] > .ps-marker-summary {
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.ps-marker-body {
+  padding: 0 12px;
+}
+.ps-marker-text-input {
+  width: 6em;
+  text-align: center;
+}
+.ps-icon-current {
+  display: inline-flex;
+  margin-right: 8px;
+  color: var(--text-muted);
+}
+.ps-icon-suggestion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.ps-icon-suggestion-icon {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+/* separators: under the last top pin, above the first bottom pin */
+body:not(.ps-hide-separator) .nav-files-container .tree-item.ps-pin-last {
+  border-bottom: 1px solid var(--background-modifier-border);
+  padding-bottom: 2px;
+  margin-bottom: 2px;
+}
+body:not(.ps-hide-separator) .nav-files-container .tree-item.ps-pin-first-bottom {
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 2px;
+  margin-top: 2px;
+}
+
+/* drop indicator line + label */
+.nav-files-container .tree-item-self[data-ps-drop] {
+  position: relative;
+  --ps-line: var(--interactive-accent);
+}
+.nav-files-container .tree-item-self[data-ps-mode="bottom"] {
+  --ps-line: var(--color-orange, #e0a03a);
+}
+.nav-files-container .tree-item-self[data-ps-drop]::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 2px;
+  border-radius: 2px;
+  pointer-events: none;
+  background: var(--ps-line);
+  z-index: 2;
+}
+.nav-files-container .tree-item-self[data-ps-mode="unpin"]::before {
+  background: repeating-linear-gradient(90deg, var(--text-muted) 0 6px, transparent 6px 10px);
+}
+.nav-files-container .tree-item-self[data-ps-drop="before"]::before {
+  top: -1px;
+}
+.nav-files-container .tree-item-self[data-ps-drop="after"]::before {
+  bottom: -1px;
+}
+.nav-files-container .tree-item-self[data-ps-label]::after {
+  content: attr(data-ps-label);
+  position: absolute;
+  right: 8px;
+  z-index: 3;
+  pointer-events: none;
+  font-size: var(--font-ui-smaller);
+  line-height: 1.4;
+  padding: 0 6px;
+  border-radius: var(--radius-s);
+  background: var(--background-primary);
+  border: 1px solid var(--ps-line);
+  color: var(--text-normal);
+  white-space: nowrap;
+}
+.nav-files-container .tree-item-self[data-ps-mode="unpin"][data-ps-label]::after {
+  border-style: dashed;
+  border-color: var(--text-muted);
+}
+.nav-files-container .tree-item-self[data-ps-drop="before"][data-ps-label]::after {
+  top: -0.8em;
+}
+.nav-files-container .tree-item-self[data-ps-drop="after"][data-ps-label]::after {
+  bottom: -0.8em;
+}
+
+/* gap expander (shown after dwelling on an ambiguous boundary) */
+.ps-dur-input {
+  width: 5em;
+}
+.ps-gap {
+  position: fixed;
+  left: var(--ps-gap-left);
+  top: var(--ps-gap-top);
+  width: var(--ps-gap-width);
+  z-index: var(--layer-popover, 30);
+  padding: 4px;
+  border-radius: var(--radius-m);
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: var(--shadow-s);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: ps-gap-in 120ms ease-out;
+}
+@keyframes ps-gap-in {
+  from { opacity: 0; transform: scaleY(0.6); }
+  to { opacity: 1; transform: scaleY(1); }
+}
+.ps-gap-slot {
+  height: 26px;
+  line-height: 24px;
+  padding: 0 10px;
+  border-radius: var(--radius-s);
+  border: 1px dashed var(--background-modifier-border);
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+.ps-gap-slot.is-active {
+  color: var(--text-normal);
+  border-style: solid;
+  border-color: var(--interactive-accent);
+  background: hsla(var(--interactive-accent-hsl), 0.12);
+}
+.ps-gap-slot.ps-gap-bottom.is-active {
+  border-color: var(--color-orange, #e0a03a);
+  background: rgba(var(--color-orange-rgb, 224, 160, 58), 0.12);
+}
+.ps-gap-slot.ps-gap-unpin.is-active,
+.ps-gap-slot.ps-gap-none.is-active {
+  border-color: var(--text-muted);
+  background: var(--background-modifier-hover);
+}
