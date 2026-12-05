@@ -1,4 +1,4 @@
-/* Pin & Sort — personal file-explorer ordering plugin.
+/* Pin and Sort — personal file-explorer ordering plugin.
  * Each folder = [top pins] + (new·top) + [auto-sorted rest by folder rule] + (new·bottom) + [bottom pins]
  */
 "use strict";
@@ -427,7 +427,7 @@ const STRINGS = {
     "menu.folderSettings": "Sort settings for this folder…",
     "menu.parentSettings": "Sort settings for parent folder… ({name})",
 
-    "notice.conflict": "Pin & Sort: {names} also reorders the file explorer. Disable it to avoid conflicting orders.",
+    "notice.conflict": "Pin and Sort: {names} also reorders the file explorer. Disable it to avoid conflicting orders.",
   },
   ko: {
     "plan.top": "📌 위 고정",
@@ -560,7 +560,7 @@ const STRINGS = {
     "menu.folderSettings": "이 폴더 정렬 설정…",
     "menu.parentSettings": "상위 폴더 정렬 설정… ({name})",
 
-    "notice.conflict": "Pin & Sort: {names}도 파일 탐색기 순서를 바꿉니다. 순서가 충돌하지 않게 꺼주세요.",
+    "notice.conflict": "Pin and Sort: {names}도 파일 탐색기 순서를 바꿉니다. 순서가 충돌하지 않게 꺼주세요.",
   },
 };
 
@@ -570,7 +570,7 @@ let LOCALE = "en";
 function detectLocale() {
   let lang = "";
   try {
-    lang = (obsidian.getLanguage && obsidian.getLanguage()) || window.localStorage.getItem("language") || "";
+    lang = (obsidian.getLanguage && obsidian.getLanguage()) || window.moment?.locale?.() || "";
   } catch (e) {}
   return String(lang).toLowerCase().startsWith("ko") ? "ko" : "en";
 }
@@ -1099,7 +1099,7 @@ class PinSortPlugin extends Plugin {
     this.lastNewSig = "";
     let lang;
     try {
-      lang = (obsidian.getLanguage && obsidian.getLanguage()) || window.localStorage.getItem("language") || undefined;
+      lang = (obsidian.getLanguage && obsidian.getLanguage()) || window.moment?.locale?.() || undefined;
     } catch (e) {}
     this.collator = makeCollator(lang);
 

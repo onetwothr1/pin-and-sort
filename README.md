@@ -1,4 +1,4 @@
-# Pin & Sort
+# Pin and Sort
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="assets/hero-light.png">
@@ -7,7 +7,7 @@
 
 ### Pin what matters. Let the rest sort itself.
 
-Most custom-order tools freeze every item in place, so new notes pile up wherever they land and you keep sorting by hand. Pin & Sort fixes only the items you pin. Everything else keeps following a rule, so a folder with hundreds of notes stays tidy without any upkeep.
+Most custom-order tools freeze every item in place, so new notes pile up wherever they land and you keep sorting by hand. Pin and Sort fixes only the items you pin. Everything else keeps following a rule, so a folder with hundreds of notes stays tidy without any upkeep.
 
 ## Drag to pin
 
@@ -57,11 +57,11 @@ The plugin settings hold the **default rule**, the **marker and separator option
 
 ## Coming from Manual Sorting or Bartender?
 
-Turn the other plugin off first: two plugins reordering the file explorer at the same time will fight each other, and Pin & Sort shows a notice if it detects one. Then pin the handful of items whose position really matters, and set a rule for the folders that should sort differently. Everything else no longer needs a hand-kept order.
+Turn the other plugin off first: two plugins reordering the file explorer at the same time will fight each other, and Pin and Sort shows a notice if it detects one. Then pin the handful of items whose position really matters, and set a rule for the folders that should sort differently. Everything else no longer needs a hand-kept order.
 
 ## Installation
 
-From Obsidian: **Settings → Community plugins → Browse**, search for **Pin & Sort**, then install and enable it.
+From Obsidian: **Settings → Community plugins → Browse**, search for **Pin and Sort**, then install and enable it.
 
 Manual installation: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/onetwothr1/pin-and-sort/releases/latest) into `<your vault>/.obsidian/plugins/pin-and-sort/`, then enable the plugin in **Settings → Community plugins**.
 
