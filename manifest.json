@@ -1,6 +1,6 @@
 {
   "id": "pin-and-sort",
-  "name": "Pin & Sort",
+  "name": "Pin and Sort",
   "version": "0.1.0",
   "minAppVersion": "1.7.0",
   "description": "Pin files and folders to the top or bottom of any folder with drag and drop, and keep the rest sorted automatically by name, created or modified time — with per-folder rules and a \"new files\" zone.",
