@@ -24,7 +24,7 @@ Most custom-order tools freeze every item in place, so new notes pile up whereve
 - Choose how far the rule reaches: **this folder only**, **direct subfolders** or **all subfolders**. A subfolder's own rule always wins.
 - Folders without a rule use the nearest inherited rule, or the **default rule** in the plugin settings.
 
-## Make it yours
+## Custom styles
 
 <img src="assets/customize.png" alt="The same folder in three styles: the default markers, Obsidian icons in color, and plain-text markers with the separator lines turned off.">
 
