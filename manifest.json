@@ -1,9 +1,9 @@
 {
   "id": "pin-and-sort",
   "name": "Pin and Sort",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "minAppVersion": "1.7.0",
-  "description": "Pin files and folders to the top or bottom of any folder with drag and drop, and keep the rest sorted automatically by name, created or modified time — with per-folder rules and a \"new files\" zone.",
+  "description": "Custom file order: pin items to the top or bottom in your order with drag and drop, and auto-sort the rest by rules — global, per folder, or inherited. New files can stay in view for a while.",
   "author": "onetwothr1",
   "authorUrl": "https://github.com/onetwothr1",
   "isDesktopOnly": false

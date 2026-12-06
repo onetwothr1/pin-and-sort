@@ -1,6 +1,6 @@
 {
   "name": "pin-and-sort",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Obsidian plugin: pin items to the top/bottom of folders in the file explorer and auto-sort the rest.",
   "license": "MIT",
