@@ -1,9 +1,6 @@
 # Pin and Sort
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="assets/hero-light.png">
-  <img src="assets/hero.png" alt="A folder in the file explorer: two notes pinned to the top, six items sorted automatically by name, two folders pinned to the bottom. The Meetings folder has its own sorting rule.">
-</picture>
+<img src="assets/hero.png" alt="A folder in the file explorer: two notes pinned to the top, six items sorted automatically by name, two folders pinned to the bottom. The Meetings folder has its own sorting rule.">
 
 ### Pin what matters. Let the rest sort itself.
 
@@ -29,10 +26,7 @@ Most custom-order tools freeze every item in place, so new notes pile up whereve
 
 ## Make it yours
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="assets/customize-light.png">
-  <img src="assets/customize.png" alt="The same folder in three styles: the default markers, Obsidian icons in color, and plain-text markers with the separator lines turned off.">
-</picture>
+<img src="assets/customize.png" alt="The same folder in three styles: the default markers, Obsidian icons in color, and plain-text markers with the separator lines turned off.">
 
 Choose the marker for top pins, bottom pins and new items: an emoji, any text, or one of Obsidian's built-in icons. Set its position (before the name, after it, or at the right edge), color, size and opacity, and turn the separator lines on or off. A live preview in the settings shows the result as you go.
 
