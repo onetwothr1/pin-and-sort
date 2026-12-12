@@ -257,3 +257,101 @@ body:not(.ps-hide-separator) .nav-files-container .tree-item.ps-pin-first-bottom
   border-color: var(--text-muted);
   background: var(--background-modifier-hover);
 }
+
+/* new items: mode selector + slot picker */
+.ps-seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s);
+  overflow: hidden;
+}
+.ps-seg button {
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  padding: 4px 10px;
+  height: auto;
+}
+.ps-seg button + button {
+  border-left: 1px solid var(--background-modifier-border);
+}
+.ps-seg button.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+.ps-slot-setting .setting-item-info {
+  flex: 1 1 auto;
+}
+.ps-slot-picker {
+  margin-top: 8px;
+  max-width: 320px;
+  padding: 8px 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+.ps-slot-cap {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  margin-bottom: 4px;
+}
+.ps-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 6px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+.ps-slot:hover {
+  background: var(--background-modifier-hover);
+}
+.ps-slot.is-selected {
+  color: var(--text-accent);
+  background: var(--background-modifier-hover);
+}
+.ps-slot-dot {
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--text-faint);
+}
+.ps-slot.is-selected .ps-slot-dot {
+  background: var(--interactive-accent);
+  border-color: var(--interactive-accent);
+}
+.ps-slot-zone {
+  padding: 2px 6px 2px 24px;
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+}
+.ps-slot-zone.is-muted {
+  color: var(--text-faint);
+}
+.ps-slot-sep {
+  border-top: 1px dashed var(--background-modifier-border-hover);
+  margin: 3px 0 3px 24px;
+}
+.ps-slot-current {
+  margin-top: 6px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-normal);
+}
+.ps-slot-sub {
+  color: var(--text-muted);
+}
+.ps-warn {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: var(--radius-s);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-warning);
+  background: rgba(var(--color-yellow-rgb), 0.12);
+}

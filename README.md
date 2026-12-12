@@ -32,7 +32,9 @@ Choose the marker for top pins, bottom pins and new items: an emoji, any text, o
 
 ## More
 
-- **"New files" zone (optional, off by default).** Keep newly created items right below the top pins or at the very bottom for a while (minutes, hours or days), so you can find what you just made. When the time is up, they move to their sorted place. You can send them there early, for one file, a whole folder or the whole vault.
+- **New files (optional, off by default).** Choose what happens to newly created items:
+  - **Keep aside for a while:** they wait in a spot you pick (very top, around either pinned area, or the top or bottom of the sorted items) for minutes, hours or days, then move to their auto-sorted place. Send them there early for one file, a whole folder or the whole vault.
+  - **Pin automatically:** they're pinned to the top or bottom pins as soon as they're created.
 - **Follows your changes.** Renaming keeps a pin. Moving an item to another folder unpins it, and deleting an item removes it from the pin list.
 - **Works on mobile.** Every action is in the long-press menu.
 - **English and Korean UI.** The plugin follows Obsidian's language setting.

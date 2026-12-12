@@ -1,7 +1,7 @@
 {
   "id": "pin-and-sort",
   "name": "Pin and Sort",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "minAppVersion": "1.7.0",
   "description": "Custom file order: pin items to the top or bottom in your order with drag and drop, and auto-sort the rest by rules — global, per folder, or inherited. New files can stay in view for a while.",
   "author": "onetwothr1",

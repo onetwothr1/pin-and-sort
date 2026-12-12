@@ -48,14 +48,17 @@ function markerCss(key, cfg, iconSvg) {
 }
 const GAP_DWELL_MS = 350;
 
+const AUTO_PIN_FRESH_MS = 10 * 1000;
+
 const UNIT_MS = { m: 60 * 1000, h: 60 * 60 * 1000, d: 24 * 60 * 60 * 1000 };
 
 const DEFAULT_RULE = {
   sortBy: "name", // name | ctime | mtime
   sortDir: "asc", // asc | desc
   folders: "first", // first | last | mixed
-  newEnabled: false,
-  newPos: "bottom", // top (right below pins) | bottom
+  newMode: "off", // off (auto-sort) | aside (keep aside for a while) | pin (pin automatically)
+  newPos: "autoBottom", // aside slot, see NEW_SLOTS
+  newPinPos: "topEnd", // pin slot, see NEW_PIN_SLOTS
   newDur: 1,
   newUnit: "d", // m | h | d
 };
@@ -71,6 +74,41 @@ const DEFAULT_SETTINGS = {
   showSeparator: true,
   markers: {}, // filled from DEFAULT_MARKERS: top | bottom | new
 };
+
+// Where new items wait in "aside" mode, top to bottom.
+const NEW_SLOTS = ["veryTop", "topEnd", "autoTop", "autoBottom", "bottomStart", "veryBottom"];
+// Where new items are pinned in "pin" mode.
+const NEW_PIN_SLOTS = ["veryTop", "topEnd", "bottomStart", "veryBottom"];
+
+/** Brings a stored rule (possibly from 0.1.x: newEnabled + newPos top|bottom) up to date. Mutates and returns it. */
+function migrateRule(r) {
+  if (!r || typeof r !== "object") return r;
+  if ("newEnabled" in r) {
+    r.newMode = r.newEnabled ? "aside" : "off"; // only 0.1.x data has newEnabled
+    delete r.newEnabled;
+  }
+  if (r.newPos === "top") r.newPos = "autoTop";
+  else if (r.newPos === "bottom") r.newPos = "autoBottom";
+  if (r.newPos != null && !NEW_SLOTS.includes(r.newPos)) r.newPos = DEFAULT_RULE.newPos;
+  if (r.newPinPos != null && !NEW_PIN_SLOTS.includes(r.newPinPos)) r.newPinPos = DEFAULT_RULE.newPinPos;
+  if (r.newMode != null && !["off", "aside", "pin"].includes(r.newMode)) r.newMode = "off";
+  return r;
+}
+
+/** Pin list after auto-pinning `path` at `slot`: { which: "pins" | "pinsBottom", list }. */
+function autoPinPlan(top, bottom, path, slot) {
+  if (top.includes(path) || bottom.includes(path)) return null;
+  switch (slot) {
+    case "veryTop":
+      return { which: "pins", list: [path, ...top] };
+    case "bottomStart":
+      return { which: "pinsBottom", list: [path, ...bottom] };
+    case "veryBottom":
+      return { which: "pinsBottom", list: [...bottom, path] };
+    default:
+      return { which: "pins", list: [...top, path] };
+  }
+}
 
 function parentOf(p) {
   if (p === "/" || p === "" || p == null) return null;
@@ -124,7 +162,7 @@ function newDurationMs(rule) {
 }
 
 function isNewNode(settings, rule, node, now) {
-  if (!rule.newEnabled) return false;
+  if (rule.newMode !== "aside") return false;
   if (settings.dismissedNew[node.path]) return false;
   if (node.created == null) return false;
   return now - node.created < newDurationMs(rule);
@@ -132,7 +170,9 @@ function isNewNode(settings, rule, node, now) {
 
 /**
  * nodes: [{ path, name, sortName, isFolder, ctime, mtime, created }]
- * returns { ordered, pinnedCount, newPaths, rule }
+ * returns { ordered, topPaths, bottomPaths, topZone, bottomZone, zoneNewPaths, newPaths, rule }
+ * topZone / bottomZone: how many leading / trailing rows sit on the pin side of the separators
+ * (pins plus new items waiting in a pin-area slot).
  */
 function computeOrder(settings, folderPath, nodes, now, collator) {
   const { rule } = resolveRule(settings, folderPath);
@@ -163,22 +203,35 @@ function computeOrder(settings, folderPath, nodes, now, collator) {
     return r || nameCmp(collator, a, b);
   });
 
-  const top = rule.newPos === "top";
-  // top zone: newest first (closest to the pins); bottom zone: newest last (at the very end)
+  const slot = NEW_SLOTS.includes(rule.newPos) ? rule.newPos : DEFAULT_RULE.newPos;
+  const upper = NEW_SLOTS.indexOf(slot) < 3;
+  // slots in the upper half: newest first; lower half: newest last (newest sits nearest the edge it hangs from)
   newOnes.sort((a, b) => {
     const g = folderGroup(rule, a, b);
     if (g) return g;
     const r = (a.created || 0) - (b.created || 0);
-    return (top ? -r : r) || nameCmp(collator, a, b);
+    return (upper ? -r : r) || nameCmp(collator, a, b);
   });
 
-  const ordered = top
-    ? [...pinned, ...newOnes, ...auto, ...pinnedBottom]
-    : [...pinned, ...auto, ...newOnes, ...pinnedBottom];
+  const parts = {
+    veryTop: [newOnes, pinned, auto, pinnedBottom],
+    topEnd: [pinned, newOnes, auto, pinnedBottom],
+    autoTop: [pinned, newOnes, auto, pinnedBottom],
+    autoBottom: [pinned, auto, newOnes, pinnedBottom],
+    bottomStart: [pinned, auto, newOnes, pinnedBottom],
+    veryBottom: [pinned, auto, pinnedBottom, newOnes],
+  }[slot];
+  const ordered = [].concat(...parts);
+  const newInTop = slot === "veryTop" || slot === "topEnd";
+  const newInBottom = slot === "bottomStart" || slot === "veryBottom";
   return {
     ordered,
-    pinnedCount: pinned.length,
-    bottomCount: pinnedBottom.length,
+    topPaths,
+    bottomPaths,
+    topZone: pinned.length + (newInTop ? newOnes.length : 0),
+    bottomZone: pinnedBottom.length + (newInBottom ? newOnes.length : 0),
+    // new items waiting on the pin side of a separator: drag & drop ignores them
+    zoneNewPaths: new Set(newInTop || newInBottom ? newOnes.map((x) => x.path) : []),
     newPaths,
     rule,
   };
@@ -316,16 +369,38 @@ const STRINGS = {
     "inherit.none": "This folder only",
     "inherit.children": "Direct subfolders",
     "inherit.recursive": "All subfolders (recursive)",
-    "newPos.top": "Top (right below pins)",
-    "newPos.bottom": "Bottom",
-    "unit.m": "min",
+    "newMode.off": "Auto-sort",
+    "newMode.aside": "Keep aside for a while",
+    "newMode.pin": "Pin automatically",
+    "newPos.veryTop": "Very top",
+    "newPos.topEnd": "Bottom of top pins",
+    "newPos.autoTop": "Top of sorted items",
+    "newPos.autoBottom": "Bottom of sorted items",
+    "newPos.bottomStart": "Top of bottom pins",
+    "newPos.veryBottom": "Very bottom",
+    "newPosSub.veryTop": "Above top pins",
+    "newPosSub.topEnd": "Above the separator",
+    "newPosSub.autoTop": "Below the separator",
+    "newPosSub.autoBottom": "Above the separator",
+    "newPosSub.bottomStart": "Below the separator",
+    "newPosSub.veryBottom": "Below bottom pins",
+    "newPinSub.veryTop": "First of the top pins",
+    "newPinSub.topEnd": "Last of the top pins",
+    "newPinSub.bottomStart": "First of the bottom pins",
+    "newPinSub.veryBottom": "Last of the bottom pins",
+    "zone.top": "Top pins",
+    "zone.auto": "Auto-sorted",
+    "zone.bottom": "Bottom pins",
+    "unit.m": "minutes",
     "unit.h": "hours",
     "unit.d": "days",
+    "unitOne.m": "minute",
+    "unitOne.h": "hour",
+    "unitOne.d": "day",
 
-    "summary.new": ", new items {pos} for {dur}",
-    "summary.newTop": "on top",
-    "summary.newBottom": "at bottom",
-    "summary.newOff": ", new-item placement off",
+    "summary.newAside": ", new items: {pos} for {dur}, then auto-sorted",
+    "summary.newPin": ", new items pinned automatically: {pos}",
+    "summary.newOff": ", new items auto-sorted too",
     "summary.inherit": ", inherit: {v}",
     "fmt.dur": "{n} {u}",
     "fmt.count": " ({n})",
@@ -339,11 +414,16 @@ const STRINGS = {
     "rule.folders": "Folder position",
     "rule.inherit": "Apply to subfolders",
     "rule.inheritDesc": "A subfolder's own rule takes precedence",
-    "rule.newEnabled": "Place new items separately",
-    "rule.newEnabledDesc": "For a while after creation, keep new items at the top or bottom regardless of the sort rule",
-    "rule.newPos": "New item position",
-    "rule.newDur": "Keep new items there for",
-    "rule.newDurDesc": "After this, they move to their sorted place",
+    "rule.newMode": "New items",
+    "rule.newModeDesc": "Where newly created files and folders go",
+    "rule.newPos": "Position",
+    "rule.newPosDescAside": "Where new items wait for a while before moving to their auto-sorted place",
+    "rule.newPosDescPin": "New items are pinned automatically to the spot you pick",
+    "rule.newPosPick": "Pick a spot",
+    "rule.newPinWarn": "This applies to every folder without its own rule, so pins can pile up quickly. To use it only in the vault's top folder, set it in the vault root rule; for a single folder, set it in that folder's rule.",
+    "rule.newPinWarnRecursive": "This applies to every subfolder too, so pins can pile up quickly.",
+    "rule.newDur": "Keep new items aside for",
+    "rule.newDurDesc": "After this, they move to their auto-sorted place. To move one sooner, use 'Right-click > Send to its place'",
 
     "common.none": "None",
     "common.up": "Move up",
@@ -449,16 +529,38 @@ const STRINGS = {
     "inherit.none": "이 폴더만",
     "inherit.children": "직계 하위 폴더까지",
     "inherit.recursive": "모든 하위 폴더 (재귀)",
-    "newPos.top": "맨 위 (고정 항목 바로 아래)",
-    "newPos.bottom": "맨 아래",
+    "newMode.off": "자동 정렬",
+    "newMode.aside": "잠시 따로 두기",
+    "newMode.pin": "자동으로 고정",
+    "newPos.veryTop": "맨 위",
+    "newPos.topEnd": "위 고정 맨 아래",
+    "newPos.autoTop": "정렬 목록 맨 위",
+    "newPos.autoBottom": "정렬 목록 맨 아래",
+    "newPos.bottomStart": "아래 고정 맨 위",
+    "newPos.veryBottom": "맨 아래",
+    "newPosSub.veryTop": "위 고정 항목보다 위",
+    "newPosSub.topEnd": "구분선 위",
+    "newPosSub.autoTop": "구분선 아래",
+    "newPosSub.autoBottom": "구분선 위",
+    "newPosSub.bottomStart": "구분선 아래",
+    "newPosSub.veryBottom": "아래 고정 항목보다 아래",
+    "newPinSub.veryTop": "위 고정 항목 중 첫 번째",
+    "newPinSub.topEnd": "위 고정 항목 중 마지막",
+    "newPinSub.bottomStart": "아래 고정 항목 중 첫 번째",
+    "newPinSub.veryBottom": "아래 고정 항목 중 마지막",
+    "zone.top": "위 고정",
+    "zone.auto": "자동 정렬",
+    "zone.bottom": "아래 고정",
     "unit.m": "분",
     "unit.h": "시간",
     "unit.d": "일",
+    "unitOne.m": "분",
+    "unitOne.h": "시간",
+    "unitOne.d": "일",
 
-    "summary.new": ", 새 파일 {pos} {dur}",
-    "summary.newTop": "위",
-    "summary.newBottom": "아래",
-    "summary.newOff": ", 새 파일 배치 끔",
+    "summary.newAside": ", 새 파일: {pos}에 {dur}, 이후 자동 정렬",
+    "summary.newPin": ", 새 파일 자동 고정: {pos}",
+    "summary.newOff": ", 새 파일도 자동 정렬",
     "summary.inherit": ", 상속: {v}",
     "fmt.dur": "{n}{u}",
     "fmt.count": " ({n}개)",
@@ -472,11 +574,16 @@ const STRINGS = {
     "rule.folders": "폴더 위치",
     "rule.inherit": "하위 폴더 상속",
     "rule.inheritDesc": "하위 폴더에 자체 규칙이 있으면 그 규칙이 우선",
-    "rule.newEnabled": "새 파일 따로 배치",
-    "rule.newEnabledDesc": "생성 후 일정 시간 동안 새 파일을 정렬 규칙과 무관하게 맨 위/맨 아래에 둠",
-    "rule.newPos": "새 파일 위치",
+    "rule.newMode": "새 파일",
+    "rule.newModeDesc": "새로 만든 파일과 폴더를 어디에 둘지",
+    "rule.newPos": "위치",
+    "rule.newPosDescAside": "자동 정렬 자리로 가기 전 새 파일이 잠시 머무를 곳",
+    "rule.newPosDescPin": "새로 만든 파일을 고른 자리에 자동으로 고정합니다",
+    "rule.newPosPick": "자리 고르기",
+    "rule.newPinWarn": "자체 규칙이 없는 모든 폴더에 적용되어 고정 항목이 빠르게 늘어날 수 있습니다. 볼트 맨 위 폴더에만 쓰려면 '볼트 루트 규칙'에서, 특정 폴더에만 쓰려면 그 폴더의 규칙에서 설정하세요.",
+    "rule.newPinWarnRecursive": "모든 하위 폴더에도 적용되어 고정 항목이 빠르게 늘어날 수 있습니다.",
     "rule.newDur": "새 파일 유지 기간",
-    "rule.newDurDesc": "이 기간이 지나면 정렬 규칙에 따른 자리로 이동",
+    "rule.newDurDesc": "이 기간이 지나면 자동 정렬 자리로 옮겨집니다. 더 일찍 옮기려면 '파일 우클릭 > 제자리로 보내기'",
 
     "common.none": "없음",
     "common.up": "위로",
@@ -592,21 +699,64 @@ const OPT_KEYS = {
   sortDir: ["asc", "desc"],
   folders: ["first", "last", "mixed"],
   inherit: ["none", "children", "recursive"],
-  newPos: ["top", "bottom"],
   unit: ["m", "h", "d"],
 };
 const L = (group) => labels(group, OPT_KEYS[group]);
 
 function ruleSummary(rule, withInherit) {
   let s = `${tr("sortBy." + rule.sortBy)} ${tr("sortDir." + rule.sortDir)}, ${tr("folders." + rule.folders)}`;
-  s += rule.newEnabled
-    ? tr("summary.new", {
-        pos: tr(rule.newPos === "top" ? "summary.newTop" : "summary.newBottom"),
-        dur: tr("fmt.dur", { n: rule.newDur, u: tr("unit." + rule.newUnit) }),
-      })
-    : tr("summary.newOff");
+  if (rule.newMode === "aside")
+    s += tr("summary.newAside", { pos: lowerFirst(tr("newPos." + rule.newPos)), dur: fmtDur(rule.newDur, rule.newUnit) });
+  else if (rule.newMode === "pin") s += tr("summary.newPin", { pos: lowerFirst(tr("newPos." + rule.newPinPos)) });
+  else s += tr("summary.newOff");
   if (withInherit) s += tr("summary.inherit", { v: tr("inherit." + (rule.inherit || "none")) });
   return s;
+}
+
+function fmtDur(n, unit) {
+  const u = UNIT_MS[unit] ? unit : "d";
+  return tr("fmt.dur", { n, u: tr((Number(n) === 1 ? "unitOne." : "unit.") + u) });
+}
+
+/** English summaries read better mid-sentence ("bottom of top pins"); a no-op for Korean. */
+function lowerFirst(t) {
+  return LOCALE === "en" ? t.charAt(0).toLowerCase() + t.slice(1) : t;
+}
+
+/**
+ * Slot picker: zone labels with selectable spots between them.
+ * slots: which of NEW_SLOTS to offer; subPrefix: string key prefix for the hint line.
+ */
+function renderSlotPicker(containerEl, slots, value, subPrefix, onPick) {
+  const box = containerEl.createDiv({ cls: "ps-slot-picker" });
+  box.createDiv({ cls: "ps-slot-cap", text: tr("rule.newPosPick") });
+  const zoneAfter = { veryTop: "top", topEnd: null, autoTop: "auto", autoBottom: null, bottomStart: "bottom", veryBottom: null };
+  const sepAfter = { topEnd: true, autoBottom: true };
+  const zoneLabel = (z, muted) => box.createDiv({ cls: "ps-slot-zone" + (muted ? " is-muted" : ""), text: tr("zone." + z) });
+  for (const slot of NEW_SLOTS) {
+    if (slots.includes(slot)) {
+      const el = box.createDiv({ cls: "ps-slot" + (slot === value ? " is-selected" : "") });
+      el.setAttr("role", "radio");
+      el.setAttr("aria-checked", String(slot === value));
+      el.setAttr("aria-label", tr("newPos." + slot));
+      el.setAttr("tabindex", "0");
+      el.createSpan({ cls: "ps-slot-dot" });
+      el.createSpan({ text: tr("newPos." + slot) });
+      const pick = () => onPick(slot);
+      el.addEventListener("click", pick);
+      el.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          pick();
+        }
+      });
+    }
+    if (zoneAfter[slot]) zoneLabel(zoneAfter[slot], zoneAfter[slot] === "auto" && !slots.includes("autoTop"));
+    if (sepAfter[slot]) box.createDiv({ cls: "ps-slot-sep" });
+  }
+  const cur = box.createDiv({ cls: "ps-slot-current" });
+  cur.createSpan({ text: tr("newPos." + value) + " — " });
+  cur.createSpan({ cls: "ps-slot-sub", text: tr(subPrefix + value) });
 }
 
 function folderLabel(p) {
@@ -616,7 +766,7 @@ function folderLabel(p) {
 /** Shared form for rule fields. `onChange()` is called after each change; `rerender()` when layout must change. */
 function renderRuleFields(containerEl, rule, opts) {
   const { withInherit, onChange, rerender } = opts;
-  const dd = (name, map, key, desc) =>
+  const dd = (name, map, key, desc, relayout) =>
     new Setting(containerEl)
       .setName(name)
       .setDesc(desc || "")
@@ -625,24 +775,48 @@ function renderRuleFields(containerEl, rule, opts) {
         d.setValue(rule[key] || Object.keys(map)[0]).onChange((v) => {
           rule[key] = v;
           onChange();
+          if (relayout) rerender();
         });
       });
   dd(tr("rule.sortBy"), L("sortBy"), "sortBy", tr("rule.sortByDesc"));
   dd(tr("rule.sortDir"), L("sortDir"), "sortDir");
   dd(tr("rule.folders"), L("folders"), "folders");
-  if (withInherit) dd(tr("rule.inherit"), L("inherit"), "inherit", tr("rule.inheritDesc"));
-  new Setting(containerEl)
-    .setName(tr("rule.newEnabled"))
-    .setDesc(tr("rule.newEnabledDesc"))
-    .addToggle((t) =>
-      t.setValue(!!rule.newEnabled).onChange((v) => {
-        rule.newEnabled = v;
-        onChange();
-        rerender();
-      })
-    );
-  if (rule.newEnabled) {
-    dd(tr("rule.newPos"), L("newPos"), "newPos");
+  if (withInherit) dd(tr("rule.inherit"), L("inherit"), "inherit", tr("rule.inheritDesc"), true);
+  const mode = ["off", "aside", "pin"].includes(rule.newMode) ? rule.newMode : "off";
+  const modeSetting = new Setting(containerEl).setName(tr("rule.newMode")).setDesc(tr("rule.newModeDesc"));
+  const seg = modeSetting.controlEl.createDiv({ cls: "ps-seg" });
+  seg.setAttr("role", "radiogroup");
+  for (const m of ["off", "aside", "pin"]) {
+    const b = seg.createEl("button", { text: tr("newMode." + m), cls: m === mode ? "is-active" : "" });
+    b.setAttr("role", "radio");
+    b.setAttr("aria-checked", String(m === mode));
+    b.addEventListener("click", () => {
+      if (rule.newMode === m) return;
+      rule.newMode = m;
+      onChange();
+      rerender();
+    });
+  }
+  if (mode === "off") return;
+
+  const aside = mode === "aside";
+  const posSetting = new Setting(containerEl)
+    .setName(tr("rule.newPos"))
+    .setDesc(tr(aside ? "rule.newPosDescAside" : "rule.newPosDescPin"));
+  posSetting.settingEl.addClass("ps-slot-setting");
+  const key = aside ? "newPos" : "newPinPos";
+  const slots = aside ? NEW_SLOTS : NEW_PIN_SLOTS;
+  if (!slots.includes(rule[key])) rule[key] = DEFAULT_RULE[key];
+  renderSlotPicker(posSetting.infoEl, slots, rule[key], aside ? "newPosSub." : "newPinSub.", (slot) => {
+    if (rule[key] === slot) return;
+    rule[key] = slot;
+    onChange();
+    rerender();
+  });
+  if (!aside && (opts.isDefault || rule.inherit === "recursive"))
+    posSetting.infoEl.createDiv({ cls: "ps-warn", text: tr(opts.isDefault ? "rule.newPinWarn" : "rule.newPinWarnRecursive") });
+
+  if (aside) {
     new Setting(containerEl)
       .setName(tr("rule.newDur"))
       .setDesc(tr("rule.newDurDesc"))
@@ -993,6 +1167,7 @@ class PinSortSettingTab extends PluginSettingTab {
     new Setting(containerEl).setName(tr("settings.defaultRule")).setDesc(tr("settings.defaultRuleDesc")).setHeading();
     renderRuleFields(containerEl, s.defaultRule, {
       withInherit: false,
+      isDefault: true,
       onChange: () => p.saveAndResort(),
       rerender: () => this.display(),
     });
@@ -1134,7 +1309,8 @@ class PinSortPlugin extends Plugin {
   async loadSettings() {
     const data = (await this.loadData()) || {};
     this.settings = Object.assign(JSON.parse(JSON.stringify(DEFAULT_SETTINGS)), data);
-    this.settings.defaultRule = { ...DEFAULT_RULE, ...(data.defaultRule || {}) };
+    this.settings.defaultRule = migrateRule({ ...DEFAULT_RULE, ...(data.defaultRule || {}) });
+    for (const r of Object.values(this.settings.rules || {})) migrateRule(r);
     if (!this.settings.pinsBottom) this.settings.pinsBottom = {};
     if (!this.settings.settledNew) this.settings.settledNew = {};
     // markers: defaults + saved values; migrate the old on/off toggles
@@ -1317,23 +1493,38 @@ class PinSortPlugin extends Plugin {
     if (byPath.size !== items.length) return items;
     const res = this.orderFor(folder, items.map((it) => it.file));
     const out = res.ordered.map((n) => byPath.get(n.path));
-    const firstBottom = out.length - res.bottomCount;
+    const top = new Set(res.topPaths);
+    const bottom = new Set(res.bottomPaths);
+    const firstBottom = out.length - res.bottomZone;
     out.forEach((it, i) => {
-      const pinned = i < res.pinnedCount;
-      const pinnedBottom = res.bottomCount > 0 && i >= firstBottom;
-      it.selfEl?.classList.toggle("ps-pinned", pinned);
-      it.selfEl?.classList.toggle("ps-pinned-bottom", pinnedBottom);
-      it.el?.classList.toggle("ps-pin-last", pinned && i === res.pinnedCount - 1);
-      it.el?.classList.toggle("ps-pin-first-bottom", pinnedBottom && i === firstBottom);
+      const p = it.file.path;
+      it.selfEl?.classList.toggle("ps-pinned", top.has(p));
+      it.selfEl?.classList.toggle("ps-pinned-bottom", bottom.has(p));
+      it.el?.classList.toggle("ps-pin-last", res.topZone > 0 && i === res.topZone - 1);
+      it.el?.classList.toggle("ps-pin-first-bottom", res.bottomZone > 0 && i === firstBottom);
       it.selfEl?.classList.toggle("ps-new", res.newPaths.has(it.file.path));
     });
     return out;
   }
 
-  displayOrder(folderPath) {
+  /** Drop-planning view of a folder: display order without pin-area new items, plus how to map hovers on those. */
+  dropContext(folderPath) {
     const folder = folderPath === "/" ? this.app.vault.getRoot() : this.app.vault.getAbstractFileByPath(folderPath);
-    if (!(folder instanceof TFolder)) return [];
-    return this.orderFor(folder, folder.children).ordered.map((n) => n.path);
+    if (!(folder instanceof TFolder)) return { display: [], zoneNew: new Set(), mapZoneTarget: () => null };
+    const res = this.orderFor(folder, folder.children);
+    const display = res.ordered.map((n) => n.path).filter((p) => !res.zoneNewPaths.has(p));
+    const inTop = res.rule.newPos === "veryTop" || res.rule.newPos === "topEnd";
+    const top = res.topPaths;
+    const bottom = res.bottomPaths;
+    const mapZoneTarget = (dragPath) => {
+      const L = display.filter((p) => p !== dragPath);
+      if (!L.length) return null;
+      const T = top.filter((p) => p !== dragPath);
+      const B = bottom.filter((p) => p !== dragPath);
+      if (inTop) return T.length ? { target: T[T.length - 1], pos: "after" } : { target: L[0], pos: "before" };
+      return B.length ? { target: B[0], pos: "before" } : { target: L[L.length - 1], pos: "after" };
+    };
+    return { display, zoneNew: res.zoneNewPaths, mapZoneTarget };
   }
 
   isNewPath(path) {
@@ -1383,13 +1574,23 @@ class PinSortPlugin extends Plugin {
       .forEach((x) => x.classList.remove("is-being-dragged-over"));
 
     const parent = this.drag.parent;
+    const ctx = this.dropContext(parent);
+    let target = tp;
+    let tpos = pos;
+    if (ctx.zoneNew.has(tp) && tp !== this.drag.path) {
+      // a new item waiting in a pin-area slot isn't a pin: treat it as the edge of that pin area
+      const m = ctx.mapZoneTarget(this.drag.path);
+      if (!m) return this.dropOff();
+      target = m.target;
+      tpos = m.pos;
+    }
     const info = dropOptions(
-      this.displayOrder(parent),
+      ctx.display,
       this.getPins(parent, "pins"),
       this.getPins(parent, "pinsBottom"),
       this.drag.path,
-      tp,
-      pos
+      target,
+      tpos
     );
     this.plan = info.plan;
 
@@ -1609,6 +1810,7 @@ class PinSortPlugin extends Plugin {
           this.settings.folderCreated[f.path] = Date.now();
           this.saveSoon();
         }
+        this.autoPin(f);
         this.resort();
       })
     );
@@ -1636,6 +1838,20 @@ class PinSortPlugin extends Plugin {
     );
   }
 
+  /** "Pin automatically" rule: put a just-created item into its folder's pin list. */
+  autoPin(f) {
+    if (!f || f.path === "/" || !(f instanceof TFile || f instanceof TFolder)) return;
+    const parent = parentOf(f.path);
+    const { rule } = resolveRule(this.settings, parent);
+    if (rule.newMode !== "pin") return;
+    // skip files that only now show up here (sync, restore, copy-in): their ctime is older
+    if (f instanceof TFile && Date.now() - (f.stat?.ctime || 0) > AUTO_PIN_FRESH_MS) return;
+    const plan = autoPinPlan(this.getPins(parent, "pins"), this.getPins(parent, "pinsBottom"), f.path, rule.newPinPos);
+    if (!plan) return;
+    this.setPins(parent, plan.list, plan.which);
+    this.saveSoon();
+  }
+
   /** Re-sort when an item enters/leaves the "new" zone (expiry). */
   newSignature() {
     const s = this.settings;
@@ -1647,7 +1863,7 @@ class PinSortPlugin extends Plugin {
       const parent = parentOf(f.path);
       if (!ruleCache.has(parent)) ruleCache.set(parent, resolveRule(s, parent).rule);
       const rule = ruleCache.get(parent);
-      if (!rule.newEnabled) continue;
+      if (rule.newMode !== "aside") continue;
       if (isNewNode(s, rule, this.nodeOf(f, false), now)) out.push(f.path);
     }
     return out.sort().join("\n");
@@ -1699,4 +1915,4 @@ class PinSortPlugin extends Plugin {
 }
 
 module.exports = PinSortPlugin;
-module.exports.__test = { STRINGS, tr, setLocale: (l) => (LOCALE = l), ruleSummary, parentOf, resolveRule, computeOrder, computeDrop, dropOptions, normalizePins, remapSettings, removeFromSettings, makeCollator, DEFAULT_SETTINGS };
+module.exports.__test = { STRINGS, tr, renderRuleFields, setLocale: (l) => (LOCALE = l), ruleSummary, parentOf, resolveRule, computeOrder, computeDrop, dropOptions, normalizePins, remapSettings, migrateRule, autoPinPlan, NEW_SLOTS, NEW_PIN_SLOTS, removeFromSettings, makeCollator, DEFAULT_SETTINGS };

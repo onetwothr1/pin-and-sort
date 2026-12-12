@@ -44,7 +44,7 @@ test("new-items placement is off by default", () => {
 
 test("top pins first, rest by name, new items at bottom", () => {
   const s = S();
-  s.defaultRule.newEnabled = true;
+  s.defaultRule.newMode = "aside";
   s.pins["m"] = ["m/list.md"];
   const r = T.computeOrder(s, "m", [n("m/z.md"), n("m/a.md"), n("m/list.md"), n("m/new.md", false, now - 3600e3), n("m/b.md")], now, col);
   assert.deepStrictEqual(names(r), ["list.md", "a.md", "b.md", "z.md", "new.md"]);
@@ -52,7 +52,7 @@ test("top pins first, rest by name, new items at bottom", () => {
 
 test("new items expire after the configured duration", () => {
   const s = S();
-  s.defaultRule.newEnabled = true;
+  s.defaultRule.newMode = "aside";
   const r = T.computeOrder(s, "m", [n("m/old-new.md", false, now - 2 * DAY), n("m/a.md")], now, col);
   assert.deepStrictEqual(names(r), ["a.md", "old-new.md"]);
 });
@@ -60,14 +60,14 @@ test("new items expire after the configured duration", () => {
 test("new items on top sit right below the pins, newest first", () => {
   const s = S();
   s.pins["m"] = ["m/p.md"];
-  s.rules["m"] = { newEnabled: true, newPos: "top", inherit: "none" };
+  s.rules["m"] = { newMode: "aside", newPos: "autoTop", inherit: "none" };
   const r = T.computeOrder(s, "m", [n("m/a.md"), n("m/p.md"), n("m/n1.md", false, now - 5000), n("m/n2.md", false, now - 1000)], now, col);
   assert.deepStrictEqual(names(r), ["p.md", "n2.md", "n1.md", "a.md"]);
 });
 
 test("bottom pins stay below the new-items zone", () => {
   const s = S();
-  s.defaultRule.newEnabled = true;
+  s.defaultRule.newMode = "aside";
   s.pins["f"] = ["f/p.md"];
   s.pinsBottom = { f: ["f/z.md"] };
   const r = T.computeOrder(s, "f", [n("f/z.md"), n("f/a.md"), n("f/p.md"), n("f/new.md", false, now - 1000), n("f/b.md")], now, col);
@@ -76,8 +76,8 @@ test("bottom pins stay below the new-items zone", () => {
 
 test("settled new items go to their sorted place but keep the marker", () => {
   const s = S();
-  s.defaultRule.newEnabled = true;
-  s.defaultRule.newPos = "top";
+  s.defaultRule.newMode = "aside";
+  s.defaultRule.newPos = "autoTop";
   s.settledNew = { "g/zz.md": true };
   const r = T.computeOrder(s, "g", [n("g/b.md"), n("g/zz.md", false, now - 1000), n("g/a.md")], now, col);
   assert.deepStrictEqual(names(r), ["a.md", "b.md", "zz.md"]);
@@ -146,6 +146,76 @@ test("an item pinned in both lists stays only at the top", () => {
   s.pinsBottom = { f: ["f/a", "f/b"] };
   T.normalizePins(s);
   assert.deepStrictEqual(s.pinsBottom, { f: ["f/b"] });
+});
+
+test("six new-item slots, with separators and newest-at-edge order", () => {
+  const nodes = () => [n("s/a.md"), n("s/b.md"), n("s/T.md"), n("s/B.md"), n("s/n1.md", false, now - 5000), n("s/n2.md", false, now - 1000)];
+  const run = (slot) => {
+    const s = S();
+    s.defaultRule.newMode = "aside";
+    s.defaultRule.newPos = slot;
+    s.pins.s = ["s/T.md"];
+    s.pinsBottom = { s: ["s/B.md"] };
+    return T.computeOrder(s, "s", nodes(), now, col);
+  };
+  const want = {
+    veryTop: [["n2.md", "n1.md", "T.md", "a.md", "b.md", "B.md"], 3, 1],
+    topEnd: [["T.md", "n2.md", "n1.md", "a.md", "b.md", "B.md"], 3, 1],
+    autoTop: [["T.md", "n2.md", "n1.md", "a.md", "b.md", "B.md"], 1, 1],
+    autoBottom: [["T.md", "a.md", "b.md", "n1.md", "n2.md", "B.md"], 1, 1],
+    bottomStart: [["T.md", "a.md", "b.md", "n1.md", "n2.md", "B.md"], 1, 3],
+    veryBottom: [["T.md", "a.md", "b.md", "B.md", "n1.md", "n2.md"], 1, 3],
+  };
+  for (const [slot, [order, topZone, bottomZone]] of Object.entries(want)) {
+    const r = run(slot);
+    assert.deepStrictEqual(names(r), order, slot);
+    assert.strictEqual(r.topZone, topZone, slot + " topZone");
+    assert.strictEqual(r.bottomZone, bottomZone, slot + " bottomZone");
+    assert.deepStrictEqual(r.topPaths, ["s/T.md"]);
+    assert.deepStrictEqual(r.bottomPaths, ["s/B.md"]);
+    const inZone = ["veryTop", "topEnd", "bottomStart", "veryBottom"].includes(slot);
+    assert.strictEqual(r.zoneNewPaths.size, inZone ? 2 : 0, slot + " zoneNewPaths");
+  }
+});
+
+test("pin mode keeps new items in the normal sort (no new zone)", () => {
+  const s = S();
+  s.defaultRule.newMode = "pin";
+  const r = T.computeOrder(s, "f", [n("f/b.md"), n("f/new.md", false, now - 1000), n("f/a.md")], now, col);
+  assert.deepStrictEqual(names(r), ["a.md", "b.md", "new.md"]);
+  assert.strictEqual(r.newPaths.size, 0);
+});
+
+test("auto-pin puts the item at the chosen end of a pin list", () => {
+  const top = ["f/t1"], bottom = ["f/b1"];
+  assert.deepStrictEqual(T.autoPinPlan(top, bottom, "f/x", "veryTop"), { which: "pins", list: ["f/x", "f/t1"] });
+  assert.deepStrictEqual(T.autoPinPlan(top, bottom, "f/x", "topEnd"), { which: "pins", list: ["f/t1", "f/x"] });
+  assert.deepStrictEqual(T.autoPinPlan(top, bottom, "f/x", "bottomStart"), { which: "pinsBottom", list: ["f/x", "f/b1"] });
+  assert.deepStrictEqual(T.autoPinPlan(top, bottom, "f/x", "veryBottom"), { which: "pinsBottom", list: ["f/b1", "f/x"] });
+  assert.strictEqual(T.autoPinPlan(top, bottom, "f/t1", "veryTop"), null);
+});
+
+test("0.1.x rules migrate to the new modes and slots", () => {
+  assert.deepStrictEqual(T.migrateRule({ newEnabled: true, newPos: "top" }), { newMode: "aside", newPos: "autoTop" });
+  assert.deepStrictEqual(T.migrateRule({ newEnabled: false, newPos: "bottom" }), { newMode: "off", newPos: "autoBottom" });
+  assert.deepStrictEqual(T.migrateRule({ inherit: "children" }), { inherit: "children" });
+  // loadSettings merges saved 0.1.x data over the new defaults before migrating
+  const merged = T.migrateRule({ ...T.DEFAULT_SETTINGS.defaultRule, newEnabled: true, newPos: "top" });
+  assert.strictEqual(merged.newMode, "aside");
+  assert.strictEqual(merged.newPos, "autoTop");
+  assert.ok(!("newEnabled" in merged));
+  assert.deepStrictEqual(T.migrateRule({ newMode: "weird", newPos: "x", newPinPos: "autoTop" }), { newMode: "off", newPos: "autoBottom", newPinPos: "topEnd" });
+});
+
+test("rule summaries describe each new-item mode", () => {
+  const base = { ...T.DEFAULT_SETTINGS.defaultRule };
+  T.setLocale("ko");
+  assert.ok(T.ruleSummary({ ...base, newMode: "aside", newPos: "topEnd", newDur: 3, newUnit: "h" }).endsWith(", 새 파일: 위 고정 맨 아래에 3시간, 이후 자동 정렬"));
+  assert.ok(T.ruleSummary({ ...base, newMode: "pin", newPinPos: "veryTop" }).endsWith(", 새 파일 자동 고정: 맨 위"));
+  assert.ok(T.ruleSummary(base).endsWith(", 새 파일도 자동 정렬"));
+  T.setLocale("en");
+  assert.ok(T.ruleSummary({ ...base, newMode: "aside", newPos: "topEnd", newDur: 1, newUnit: "d" }).endsWith(", new items: bottom of top pins for 1 day, then auto-sorted"));
+  assert.ok(T.ruleSummary({ ...base, newMode: "aside", newDur: 2, newUnit: "m" }).includes("for 2 minutes"));
 });
 
 test("English and Korean UI strings have the same keys", () => {
